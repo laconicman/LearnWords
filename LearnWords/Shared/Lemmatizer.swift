@@ -33,7 +33,10 @@ enum Lemmatizer {
     static func lemmas(in text: String, language: NLLanguage? = nil)
         -> [(token: Range<String.Index>, lemma: String)] {
 
-        let tagger = NLTagger(tagSchemes: [.lemma])
+        // `.language` is registered so `dominantLanguage` can answer for the
+        // nil-language (shared-text import) path — it is a tagAtIndex
+        // convenience for NLTagSchemeLanguage and returns nothing without it.
+        let tagger = NLTagger(tagSchemes: [.language, .lemma])
         tagger.string = text
         if let language {
             tagger.setLanguage(language, range: text.startIndex..<text.endIndex)
