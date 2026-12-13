@@ -173,41 +173,67 @@ gone; `filterLexicalClasses` keeps its signature and its lemma lookup.
   on asset-ful hardware. (Run needed two command-line accommodations recorded
   below.)
 
-* **Tag agreement — verified on iOS 18, pending iOS 27.** A temporary probe
-  suite (`DeviceProbeTests`, not committed) ran both engines side by side on
-  Tatyana over 20 phrases (en×12, ru×4, es×2, de×2). `NLTagger` +
-  `setLanguage` + `.nameTypeOrLexicalClass` produced **token-for-token
-  identical** tags to `enumerateLinguisticTags` — same token stream (including
-  whitespace/punctuation tokens), same classes, same quirky decisions
-  (`пошла`→`PersonalName`, `Иваном`→`Determiner`, `don't`→`do`+`n't`), and
-  identical verdict sets on every phrase. The `setOrthography` variant was
-  also probed and **disqualified**: it degraded Russian to `Other` — `setLanguage`
-  is the right hint, as designed. es/de on that device have no assets at all;
-  both engines returned `Other` for every token and agreed in degradation.
-  Note the degraded signal observed there was the `Other` *string*, not a nil
-  tag — the keep-policy covers both since only `Determiner`/`Particle` are
+* **Tag agreement — verified on iOS 18 and iOS 27.** A temporary probe
+  suite (`DeviceProbeTests`, not committed) ran both engines side by side.
+  On Tatyana (iOS 18.7.12) over 20 phrases (en×12, ru×4, es×2, de×2),
+  `NLTagger` + `setLanguage` + `.nameTypeOrLexicalClass` produced
+  **token-for-token identical** tags to `enumerateLinguisticTags` — same
+  token stream (including whitespace/punctuation tokens), same classes,
+  same quirky decisions (`пошла`→`PersonalName`, `Иваном`→`Determiner`,
+  `don't`→`do`+`n't`), and identical verdict sets on every phrase. The
+  `setOrthography` variant was also probed and **disqualified**: it
+  degraded Russian to `Other` — `setLanguage` is the right hint, as
+  designed. es/de on that device have no assets at all; both engines
+  returned `Other` for every token and agreed in degradation. Note the
+  degraded signal observed there was the `Other` *string*, not a nil tag —
+  the keep-policy covers both since only `Determiner`/`Particle` are
   excluded.
+
+* **Tag agreement on iOS 27.2.1 — identical again.** The same probe ran on
+  PavP's iPhone 16 Pro over USB. `NLTagger` + `setLanguage` matched
+  `enumerateLinguisticTags` token-for-token on all 20 phrases; the only
+  verdict-set diffs remained the `setOrthography` variant's. The asset
+  picture differed per device: **en's lexical-class model was not
+  provisioned on PavP** (every token `Other` on all three engines —
+  exactly the degraded pass-through the keep-policy exists for) while
+  **ru had the full set**, as on Tatyana. Two devices, two major iOS
+  versions, same verdict: the swap is safe.
 
 * **Asset snapshot (iOS 18 device).** `availableTagSchemes` listed the full
   set (Lemma, LexicalClass, NameType, NameTypeOrLexicalClass) for **en and ru
   only**; `zh-Hans` had `LexicalClass` alone; every other probed language —
-  including es/de/fr — had just Language/Script/TokenType. Most languages on a
-  real device will run degraded until assets download, which is the same
-  surface-form story `Lemmatizer` already handles and the same gap Issue #62's
-  prompt addresses.
+  including es/de/fr — had just Language/Script/TokenType. On iOS 27.2.1
+  the split differed again: **en listed the full scheme set yet tagged
+  every token `Other`** — scheme-available ≠ model-provisioned — while
+  **ru tagged fully**. Asset state is per-device, per-language, *and*
+  per-scheme, not a property of the OS. Most languages on a real device
+  will run degraded until assets download, which is the same surface-form
+  story `Lemmatizer` already handles and the same gap Issue #62's prompt
+  addresses.
 
-* **`requestAssets` could not be verified end-to-end.** All six probe requests
-  on Tatyana (three `.nameTypeOrLexicalClass`→watch `.lemma`, three
-  `.lemma`→watch `.nameTypeOrLexicalClass`) sat at `completion=pending` past
-  ~122 s each with the `MA-auto{_failedLockContent}` /
-  `MobileAssetError.AutoAsset:6503` errors in the device log — the device could
-  not reach the asset service at all (USB-only, no usable network path). So the
-  bundle-sharing question stays open; it is also moot for correctness — the
-  classifier requests `.nameTypeOrLexicalClass` explicitly either way, once per
-  language per launch. PavP (iOS 27.2.1, WiFi) was provisioned for the same
-  probe but its install never completed — the device appears to have been
-  locked for the duration; rerun `DeviceProbeTests` there if a second-OS
-  agreement check or a completed asset request is wanted.
+* **`requestAssets` could not be verified end-to-end — on either OS.** All
+  six probe requests on Tatyana (three `.nameTypeOrLexicalClass`→watch
+  `.lemma`, three `.lemma`→watch `.nameTypeOrLexicalClass`) sat at
+  `completion=pending` past ~122 s each with the
+  `MA-auto{_failedLockContent}` / `MobileAssetError.AutoAsset:6503` errors
+  in the device log — the device could not reach the asset service at all
+  (USB-only, no usable network path). On PavP the same six requests also
+  sat at `completion=pending` ~121 s each with `requestedSeen=false
+  watchSeen=false` — even though `mobileassetd` was alive and other
+  services worked. Two OS versions, same hang: the bundle-sharing question
+  stays open, and it is moot for correctness — the classifier requests
+  `.nameTypeOrLexicalClass` explicitly either way, once per language per
+  launch.
+
+* **Match3Tests on iOS 27.2.1: 8/9 — degraded path, not a regression.** The
+  single failure is `determinersAreStillIgnored`: en lexical-class assets
+  are absent on PavP (every token `Other`, see above) so `the` is kept and
+  `the cat`→`thecat` ≠ `cat` — the same shape as the simulator's
+  environmental failures. Every other case passed, including both new
+  delimiter regressions. (The manual-launch suite later crashed in
+  `SpokenAnswerAttemptGateTests` on an AVFAudio `nullptr == Tap()`
+  exception — an iOS 27.2.1 audio issue unrelated to this change; every
+  suite before it completed.)
 
 * **Judge vintage — keep the current ID.** No verdict drift was observed on
   simulator or on iOS 18 hardware; per the rule above, the `match3` vintage is
@@ -227,6 +253,19 @@ gone; `filterLexicalClasses` keeps its signature and its lemma lookup.
   here; the probe wrote its report to the app container's Documents instead,
   pulled back with
   `xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier club.laconic.LearnWords --source Documents/<file> --destination <local>`.
+* On iOS 27.2.1, `xcodebuild test` cannot run hosted tests at all:
+  testmanagerd installs the app but the session never executes — the app
+  appears on screen then exits and the daemon waits indefinitely (seen
+  across locked, awake, WiFi, and USB states). The workaround that worked:
+  launch the already-installed app directly with the test-bundle
+  environment —
+  `xcrun devicectl device process launch --console --environment-variables
+  '{"DYLD_INSERT_LIBRARIES":"/System/Developer/usr/lib/libXCTestBundleInject.dylib:/usr/lib/libMainThreadChecker.dylib:/usr/lib/libRPAC.dylib","DYLD_FRAMEWORK_PATH":"/System/Developer/Library/Frameworks","DYLD_LIBRARY_PATH":"/System/Developer/usr/lib","XCInjectBundleInto":"unused","XCTestBundlePath":"PlugIns/Unit Testing Bundle.xctest","XCTestManagerVariant":"DDI","XCODE_SCHEME_NAME":"LearnWords"}' club.laconic.LearnWords`
+  — which runs the whole suite inside the app and streams stdout live.
+  Keep the app in the foreground while it runs: a backgrounded test host
+  is suspended and the suite freezes (that, plus the locked screen, is what
+  stalled the earlier PavP attempts). App-container `devicectl copy` also
+  hangs on iOS 27.2.1, so the console stream is the only output channel.
 
 ## What this task is not
 
@@ -243,16 +282,17 @@ gone; `filterLexicalClasses` keeps its signature and its lemma lookup.
 
 * ~~Does `requestAssets(for: .nameTypeOrLexicalClass)` pull the same per-language
   asset bundle `.lemma` needs, or a separate one?~~ **Still open, and moot for
-  correctness** — see *Results* above: no request completed on Tatyana (the
-  device could not reach the asset service), and the classifier requests this
-  scheme explicitly regardless. If a device with working asset delivery ever
-  shows the schemes arriving together, the separate request is redundant but
-  harmless.
+  correctness** — see *Results* above: no request completed on either device
+  (iOS 18.7.12 and iOS 27.2.1 both hung ~121 s at `pending`), and PavP's
+  per-scheme asset state suggests they provision independently anyway. The
+  classifier requests this scheme explicitly regardless; if a device with
+  working asset delivery ever shows the schemes arriving together, the
+  separate request is redundant but harmless.
 * ~~Do `NLTagger` and `NSLinguisticTagger` agree on every token's class on
-  asset-ful devices?~~ **Answered for the implemented path on iOS 18** —
-  token-for-token identical across the probe corpus (see *Results*). iOS 27
-  confirmation pending a PavP run; the `setOrthography` alternative is ruled
-  out by the same data.
+  asset-ful devices?~~ **Answered on both probed OSes** — token-for-token
+  identical across the probe corpus on iOS 18.7.12 and iOS 27.2.1 (see
+  *Results*); the `setOrthography` alternative is ruled out by the same
+  data.
 * ~~Should `LexicalClassifier` and `Lemmatizer` share one `NLTagger` instance
   per call?~~ **Resolved: separate types**, as recommended — the implementation
   matched the design and needed no sharing.
