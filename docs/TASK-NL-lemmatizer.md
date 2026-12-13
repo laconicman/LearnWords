@@ -64,7 +64,10 @@ is **one shared file with no per-OS branching** — the same conclusion `Design.
 for the store and the scoring model. The only macOS-specific work is the usual
 (`#if os(macOS)` imports, windowing) at the slice's own seams, not in the lemmatiser. So
 the "runtime split by OS version, mindful of macOS" resolves to: *no split in the
-lemmatiser; share it.*
+lemmatiser; share it.* When the slice starts, the `Lemmatizer` landed by step 2 is
+already cross-platform — the only check it needs is that the macOS deployment target
+clears 10.15 so `requestAssets` exists (it will: any modern macOS floor is far above
+it).
 
 ## The real problem: assets, not versions
 
@@ -79,11 +82,43 @@ so `mice` no longer matches `mouse`. Apple exposes exactly the two hooks for thi
   down (iOS 13+/macOS 10.15+, so within reach everywhere).
 
 Whether the lemma asset is genuinely gated this way, and whether `requestAssets` fixes
-the simulator cases, is **unverified** — it is the first task below, and it is the same
+the simulator cases, is answered below (verified 2026-12-13) — it is the same
 investigation [Issue #62](https://github.com/laconicman/LearnWords/issues/62) opens for
 the broader language-assets prompt. The two should be sequenced together: confirm the
 mechanism once, then both the lemmatiser fallback and the first-run prompt read the same
 answer.
+
+### Step 1 result — verified on the pinned simulator (2026-12-13)
+
+Probed on `id=651B025B-EF1E-4A7F-AE46-01A3C9F75FBD` (iPhone 17 Pro, iOS 26.5) with
+binaries compiled for `arm64-apple-ios26.5-simulator` and run via `simctl spawn`, plus
+one in-app run inside the `Unit Testing Bundle`:
+
+* `NLTagger.availableTagSchemes(for: .word, language:)` returns
+  `[Language, Script, TokenType]` for **en, ru, es and de** — `.lemma` is not listed
+  (nor are `.lexicalClass`, `.nameTypeOrLexicalClass`, `.sentiment`).
+* `.lemma` tagging returns `nil` for every token tried (`mice`, `went`, `the cat`,
+  `кошки`), with `setLanguage` and with inference; `dominantLanguage` for `кошки`
+  reports `und` — language identification is asset-gated too.
+* `NLTagger.requestAssets(for: .lemma)` **does call back in-app**: after ~307 s with
+  `NLNaturalLanguageErrorDomain Code=7 "Asset download request timed out"`. In a bare
+  spawned process it simply never called back within 300 s — consistent, since the
+  framework's own timeout is longer than the probe windows. The request is real; the
+  simulator's asset service cannot fulfil it.
+* `NSLinguisticTagger` (the deprecated path `match3` still uses for lexical classes)
+  is degraded the same way: `nameTypeOrLexicalClass` returns `Other` for `the`, `cat`,
+  `sat`, and `.lemma` returns `nil`. That is why `determinersAreStillIgnored` fails on
+  this simulator independently of lemmas — the class filter sees no `Determiner`.
+* Baseline `Match3Tests` on `main` @ `aef27e7`: the same four functions fail, on five
+  `#expect`s — `anIrregularPluralMatchesItsLemma` carries two; every other case passes.
+
+So: the lemma asset **is** gated exactly as hypothesised, `requestAssets` is the right
+hook, and it **cannot** restore lemmas on a stock simulator — the asset set there is
+fixed at runtime-image build (reasoned: no install pathway was found or documented;
+verified: the request times out rather than downloading). The surface-form fallback is
+the correct degradation on simulators; on real devices the same probe is expected to
+pull the assets down (reasoned — no device run in this task). Step 3's probe is real
+work, not a no-op.
 
 ## Plan
 
@@ -127,11 +162,14 @@ subsystem.
 
 ## Open questions for the owner
 
-* Does `requestAssets(for: .lemma)` actually restore lemmas on a stock simulator, or is
-  the simulator's asset set fixed at build time? Step 1 answers this; if the latter, the
-  lemmatiser probe still matters for real devices and the simulator cases stay red until
-  CI provisions assets.
-* Should `lemmas(from:)` (shared-text import) and `match3` (answer judging) share one
-  `Lemmatizer` type, or stay as two thin callers over a shared `NLTagger` helper? Leaning
-  to the former for one source of truth, but the import path only ever needs the *first*
-  lemma, which a shared type can still serve.
+* ~~Does `requestAssets(for: .lemma)` actually restore lemmas on a stock simulator, or
+  is the simulator's asset set fixed at build time?~~ **Answered 2026-12-13** — see
+  *Step 1 result* above: the request times out (~307 s, `NLNaturalLanguageErrorDomain`
+  Code=7) and lemmas stay absent, so the simulator's asset set is effectively fixed.
+  The lemmatiser probe still matters for real devices, and the four simulator cases
+  stay red until CI provisions assets or the tests are marked environment-dependent.
+* ~~Should `lemmas(from:)` (shared-text import) and `match3` (answer judging) share one
+  `Lemmatizer` type, or stay as two thin callers over a shared `NLTagger` helper?~~
+  **Resolved in implementation**: one `Lemmatizer` type in `Shared/`, serving ordered
+  `(token, lemma)` pairs — `match3` keys them by range for its lexical-class lookup,
+  the import path maps to `[String]` and takes `.first` as before.

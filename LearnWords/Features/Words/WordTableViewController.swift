@@ -701,16 +701,6 @@ final class WordTableViewController: UITableViewController, UISearchResultsUpdat
     }
 
     func lemmas(from str: String) -> [String] {
-        let tagger = NSLinguisticTagger(tagSchemes: [.tokenType, .lemma], options: 0)
-        let options: NSLinguisticTagger.Options = [.omitPunctuation, .omitWhitespace]
-        let range = NSRange(location: 0, length: str.utf16.count)
-        tagger.string = str
-        var l = [String]()
-        tagger.enumerateTags(in: range, unit: .word, scheme: .lemma, options: options) { tag, _, _ in
-            if let lemma = tag?.rawValue {
-                l.append(lemma)
-            }
-        }
-        return l
+        Lemmatizer.lemmas(in: str).map { $0.lemma }
     }
 }
