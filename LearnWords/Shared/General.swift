@@ -167,7 +167,6 @@ func match3(pattern: String, answer: String, language: String, delimiters: Strin
     // let patternComponents = pattern.components(separatedBy: CharacterSet(charactersIn: delimiters)).compactMap({$0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)})
     func filterLexicalClasses(phrase: String, lang: String, classes: [String] = ["Determiner", "Particle",  /* "Other", "Preposition","OtherWord"*/]) -> [String] {
         var phraseWordsClassified = [String]()
-        let orthography = NSOrthography.defaultOrthography(forLanguage: lang)
 
         // Lemmatise each kept token: "mice" should still match "mouse". Where
         // the language's lemma assets are missing the surface form stands —
@@ -177,40 +176,16 @@ func match3(pattern: String, answer: String, language: String, delimiters: Strin
             lemmas[entry.token] = entry.lemma
         }
 
-        phrase.enumerateLinguisticTags(in: phrase.startIndex..<phrase.endIndex,
-                                       scheme: NSLinguisticTagScheme.nameTypeOrLexicalClass.rawValue,
-                                       orthography: orthography,
-                                       invoking: { (tag, tokenRange, QRange, stop) in
-            if !classes.contains(tag) {
-                
-                let word = lemmas[tokenRange] ?? String(phrase[tokenRange])
-                phraseWordsClassified.append(word)}
-            //print("\(String(describing: phraseWordsClassified.last)): \(tag) t2: \(phrase[QRange])")
-        })
-        
-//        taggerLexical.enumerateTags(in: phrase.startIndex..<phrase.endIndex, unit: .word, scheme: .lexicalClass /*, options: [.omitPunctuation, .omitWhitespace]*/) { tag, tokenRange in
-//            if let tag = tag, !classes.contains(tag.rawValue) {
-//                let word = String(phrase[tokenRange])
-//                phraseWordsClassified.append(word)
-//                // print("\(word): \(tag.rawValue)\(word == lemma ? "" : " | Lemma: \(lemma) " )")
-//            }
-//            return true
-//        }
+        for (tokenRange, tag) in LexicalClassifier.tags(in: phrase, language: NLLanguage(rawValue: lang)) {
+            // A nil tag means the language's assets are missing — keep the
+            // token, the same pass-through the asset-starved NSLinguisticTagger
+            // produced with `Other`.
+            if let tag, classes.contains(tag.rawValue) { continue }
+            let word = lemmas[tokenRange] ?? String(phrase[tokenRange])
+            phraseWordsClassified.append(word)
+        }
         return phraseWordsClassified
     }
-    
-//    taggerLexical.string = answer.lowercased()
-//    taggerLexical.setLanguage(NLLanguage(rawValue: "en"), range: answer.startIndex..<answer.endIndex)
-//    var answerSet = Set<WordAndClass>()
-//    taggerLexical.enumerateTags(in: answer.startIndex..<answer.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, tokenRange in
-//        if let tag = tag {
-//            // let lemma = taggerLexical.tag(at: tokenRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? ""
-//            let word = String(answer[tokenRange])
-//            answerSet.insert(WordAndClass(word: word, lexicalClass: tag.rawValue))
-//            // print("\(word): \(tag.rawValue)\(word == lemma ? "" : " | Lemma: \(lemma) " )")
-//        }
-//        return true
-//    }
     
     let answerFiltered = filterLexicalClasses(phrase: answer, lang: language)
     let patternFiltered = filterLexicalClasses(phrase: pattern, lang: language)
