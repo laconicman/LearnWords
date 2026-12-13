@@ -124,7 +124,15 @@ what turns TD-56's deferred "if the floor rises, do it properly" branch into the
 `AppRoot` (`AppRoot.swift`) is the composition root: it builds the root view controller
 from `Main.storyboard` (`makeRoot()`) and interprets `learnWords://` URLs (`handle(_:on:)`).
 `SceneDelegate.scene(_:willConnectTo:)` creates the window, sets the tint, and calls
-`AppRoot`; `AppDelegate` calls the same `handle(_:on:)` when a reminder is tapped. Keeping
+`AppRoot`; `AppDelegate` calls the same `handle(_:on:)` when a reminder is tapped. A
+reminder tapped on a **cold launch** can reach either callback first — the scene's
+`connectionOptions.notificationResponse` or `didReceive`, which may fire before the
+scene's window is key — and both paths exist to cover that. `AppRoot.handleTap` is
+written so that whichever ordering UIKit picks is safe: a delivery that finds no window
+is not consumed, and a second delivery of the same `(identifier, delivery-date)` pair is
+dropped. The ordering itself is not pinned by unit tests — `UIScene.ConnectionOptions`
+and `UNNotificationResponse` have no public initializers, so the handoff is verified on
+device (DeviceTestPlan §5.5), not in the suite. Keeping
 the construction in one place is DRY and dependency-inversion in practice, and it is where
 shared controllers get injected as the app grows. `AppDelegate` stays thin and owns no
 window: app-level launch work in `didFinishLaunching`, and `configurationForConnecting`.
