@@ -51,4 +51,18 @@ struct Match3Tests {
         // "kitten" shares no lemma with "cat" — the judge must not rubber-stamp it.
         #expect(!match3(pattern: "cat", answer: "kitten", language: "en"))
     }
+
+    @Test
+    func spokenDelimitersStillSplitWords() {
+        // The spoken path passes ",; " — space is a delimiter, so "now here"
+        // must not collapse into "nowhere", while a shared word still matches.
+        #expect(!match3(pattern: "nowhere", answer: "now here", language: "en", delimiters: ",; "))
+        #expect(match3(pattern: "coffee", answer: "black coffee", language: "en", delimiters: ",; "))
+    }
+
+    @Test
+    func punctuationDelimitersStillSplitWords() {
+        #expect(match3(pattern: "dog", answer: "cat, dog", language: "en"))
+        #expect(match3(pattern: "dog", answer: "cat; dog", language: "en"))
+    }
 }

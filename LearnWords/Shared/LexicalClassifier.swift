@@ -21,10 +21,12 @@ import NaturalLanguage
 
 enum LexicalClassifier {
 
-    /// `nameTypeOrLexicalClass` tags for the word tokens of `text`, in order,
-    /// each paired with its range in `text`. The tag is nil while the
-    /// language's assets are missing — whitespace and punctuation are omitted
-    /// outright, as in `Lemmatizer.lemmas`.
+    /// `nameTypeOrLexicalClass` tags for every token of `text`, in order, each
+    /// paired with its range in `text`. The tag is nil while the language's
+    /// assets are missing. Whitespace and punctuation are enumerated, not
+    /// omitted (unlike `Lemmatizer.lemmas`): `match3` joins the kept surface
+    /// forms and re-splits them on caller-supplied delimiters — space among
+    /// them on the spoken path — so dropping those tokens would merge words.
     ///
     /// `language` pins the tagger (the answer judge knows the exercise's
     /// language). The asset probe asks for `.nameTypeOrLexicalClass` once per
@@ -42,8 +44,7 @@ enum LexicalClassifier {
 
         var tags = [(token: Range<String.Index>, tag: NLTag?)]()
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word,
-                             scheme: .nameTypeOrLexicalClass,
-                             options: [.omitWhitespace, .omitPunctuation]) { tag, tokenRange in
+                             scheme: .nameTypeOrLexicalClass, options: []) { tag, tokenRange in
             tags.append((token: tokenRange, tag: tag))
             return true
         }
